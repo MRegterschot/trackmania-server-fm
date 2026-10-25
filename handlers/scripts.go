@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"os"
 	"regexp"
 
 	"github.com/MRegterschot/trackmania-server-fm/config"
@@ -13,6 +14,11 @@ var scriptsRe = regexp.MustCompile(`\.Script\.txt$`)
 
 func HandleListScripts(c *fiber.Ctx) error {
 	scriptsDir := config.AppEnv.UserDataPath + "/Scripts/Modes"
+
+	if err := os.MkdirAll(scriptsDir, os.ModePerm); err != nil {
+		zap.L().Error("Error creating scripts directory", zap.String("path", scriptsDir), zap.Error(err))
+		return c.Status(fiber.StatusInternalServerError).SendString("Failed to create scripts directory")
+	}
 
 	scriptFiles, err := utils.GetFilesRecursively(scriptsDir)
 	if err != nil {
