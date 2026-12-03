@@ -76,6 +76,7 @@ func HandleDownload(c *fiber.Ctx) error {
 		abs  string
 		name string
 		dir  bool
+		info os.FileInfo
 	}
 	items := make([]item, 0, len(paths))
 	seen := map[string]bool{}
@@ -101,12 +102,12 @@ func HandleDownload(c *fiber.Ctx) error {
 			return c.Status(fiber.StatusBadRequest).SendString("Duplicate item name: " + name)
 		}
 		seen[name] = true
-		items = append(items, item{abs, name, info.IsDir()})
+		items = append(items, item{abs, name, info.IsDir(), info})
 	}
 
 	if len(items) == 1 && !items[0].dir {
 		c.Attachment(items[0].name)
-		return c.SendFile(items[0].abs)
+		return sendFile(c, items[0].abs, items[0].info)
 	}
 
 	archiveName := items[0].name

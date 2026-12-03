@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"mime"
 	"net/url"
 	"os"
 	"path"
@@ -178,7 +179,7 @@ func HandleListFiles(c *fiber.Ctx) error {
 
 	// If it's a file, serve the file
 	if !info.IsDir() {
-		return c.SendFile(absPath)
+		return sendFile(c, absPath, info)
 	}
 
 	// If it's a directory, return JSON listing
@@ -258,7 +259,7 @@ func HandleCreateItem(c *fiber.Ctx) error {
 	if !strings.HasPrefix(absPath, config.AppEnv.UserDataPath) {
 		return c.Status(fiber.StatusForbidden).SendString("Invalid path")
 	}
-	
+
 	// Check if the item already exists
 	if _, err := os.Stat(absPath); !os.IsNotExist(err) {
 		return c.Status(fiber.StatusConflict).SendString("Item already exists")
@@ -282,7 +283,7 @@ func HandleCreateItem(c *fiber.Ctx) error {
 			return c.Status(fiber.StatusInternalServerError).SendString("Failed to create file")
 		}
 	}
-	
+
 	// Create FileEntry for the created item
 	fileInfo, err := os.Stat(absPath)
 	if err != nil {
@@ -292,7 +293,7 @@ func HandleCreateItem(c *fiber.Ctx) error {
 
 	result := structs.FileEntry{
 		Name:         filepath.Base(absPath),
-		Path: 			 filepath.Join("/UserData", relativePath),
+		Path:         filepath.Join("/UserData", relativePath),
 		IsDir:        item.IsDir,
 		Size:         utils.GetSizeIfFile(fileInfo),
 		LastModified: fileInfo.ModTime().UTC(),
@@ -396,4 +397,19 @@ func HandleMoveItems(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(results)
+}
+
+// Streams a file as is; c.SendFile treats the path as a URL and fails on #, ? and %
+func sendFile(c *fiber.Ctx, absPath string, info os.FileInfo) error {
+	f, err := os.Open(absPath)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).SendString("Error opening file")
+	}
+	if contentType := mime.TypeByExtension(filepath.Ext(absPath)); contentType != "" {
+		c.Set(fiber.HeaderContentType, contentType)
+	} else {
+		c.Set(fiber.HeaderContentType, fiber.MIMEOctetStream)
+	}
+	// fasthttp closes the file once the body is sent
+	return c.SendStream(f, int(info.Size()))
 }
